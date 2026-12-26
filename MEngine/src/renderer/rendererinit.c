@@ -368,6 +368,8 @@ bool Render_Init(void)
 		world = World_Load(gameservices.gamewldname);
 		if (!world)
 			return(false);
+
+		Renderer_SetWorld(world);
 	}
 
 	else

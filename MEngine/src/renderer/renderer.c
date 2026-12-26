@@ -4,6 +4,13 @@
 #include "emgl.h"
 #include "renderer.h"
 
+static world_t *world;
+
+void Renderer_SetWorld(world_t *wld)
+{
+	world = wld;
+}
+
 /*
 * Function: Render_StartFrame
 * Clears the screen and depth buffer, ready for rendering

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include "world.h"
 #include "mservices.h"
 
 typedef struct
@@ -15,6 +16,8 @@ extern glstate_t glstate;
 
 bool Render_Init(void);
 void Render_Shutdown(void);
+
+void Renderer_SetWorld(world_t *wld);
 void Render_StartFrame(void);
 void Render_Frame(void);
 void Render_EndFrame(void);
