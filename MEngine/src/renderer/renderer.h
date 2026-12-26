@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include "world.h"
+#include "camera.h"
 #include "mservices.h"
 
 typedef struct
@@ -10,6 +11,7 @@ typedef struct
 	int width;
 	int height;
 	double fov;
+	unsigned int rdist;
 } glstate_t;
 
 extern glstate_t glstate;
@@ -17,7 +19,9 @@ extern glstate_t glstate;
 bool Render_Init(void);
 void Render_Shutdown(void);
 
-void Renderer_SetWorld(world_t *wld);
+void Renderer_SetWorld(const world_t *wld);
+void Renderer_SetCamera(const camera_t *cam);
+
 void Render_StartFrame(void);
 void Render_Frame(void);
 void Render_EndFrame(void);
@@ -29,6 +33,7 @@ void Render_EndFrame(void);
 #define R_DEF_REFRESH_RATE 60
 #define R_DEF_VSYNC 1
 #define R_DEF_FOV 60.0
+#define R_DEF_RDIST 4
 #define R_DEF_WIN_NAME "MEngine"
 
 int Render_GetMinWidth(void);

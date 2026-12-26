@@ -83,6 +83,8 @@ target_sources(MEngine PRIVATE
 	"src/renderer/renderer.c"
 	"src/renderer/world.h"
 	"src/renderer/world.c"
+	"src/renderer/camera.h"
+	"src/renderer/camera.c"
 )
 
 include_directories(src)														# This is useful so I can just #include framework without worrying about relative pathing
@@ -120,7 +122,7 @@ endif()
 if(LINUX OR APPLE)		# Only add GLFW to the project on a Unix system, Windows will use Win32 API
 	# Add the GLFW library to the project and link to target
 	set(GLFW_LIBRARY_TYPE STATIC CACHE STRING "Build as static lib")
-	set(GLFW_INSTALL OFF CACHE BOOL "Generate installation target")					# Don't care about this, just turn it off'
+	set(GLFW_INSTALL OFF CACHE BOOL "Generate installation target")					# Don't care about this, just turn it off
 	set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "Build the GLFW example programs")		# Turn all this garbage off, build just the Lib and nothing else
 	set(GLFW_BUILD_TESTS OFF CACHE BOOL "Build the GLFW test programs")
 	set(GLFW_BUILD_DOCS OFF CACHE BOOL "Build the GLFW documentation")

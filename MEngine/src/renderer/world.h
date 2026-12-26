@@ -77,6 +77,7 @@
 
 #include <stddef.h>
 #include <stdbool.h>
+#include "camera.h"
 
 #define WLD_MAGIC_LEN 4
 
@@ -118,15 +119,6 @@ typedef struct
 
 typedef struct
 {
-	char magic[WLD_MAGIC_LEN];
-	unsigned short areanamelen;
-	char *areaname;
-	unsigned int chunkcount;
-	chunkref_t *chunks;
-} areaheader_t;
-
-typedef struct
-{
 	unsigned int xpos;				// x position in the world
 	unsigned int ypos;				// y position in the world
 	unsigned int sectorcount;
@@ -143,6 +135,16 @@ typedef struct
 
 typedef struct
 {
+	char magic[WLD_MAGIC_LEN];
+	unsigned short areanamelen;
+	char *areaname;
+	unsigned int chunkcount;
+	chunkref_t *chunks;
+	worldchunk_t **loadedchunks;
+} areaheader_t;
+
+typedef struct
+{
 	worldheader_t header;
 	areaheader_t *areas;
 	void *filehandle;
@@ -150,3 +152,7 @@ typedef struct
 
 world_t *World_Load(const char *filename);
 void World_Unload(world_t *world);
+
+worldchunk_t *World_LoadChunk(world_t *world, unsigned int area, unsigned int chunk);
+void World_UnloadChunk(world_t *world, unsigned int area, unsigned int chunk);
+void World_Update(world_t *world, const vec3_t *position, unsigned int renderdistance);

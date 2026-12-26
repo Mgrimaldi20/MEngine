@@ -1,11 +1,15 @@
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
+#include <limits.h>
+#include <stdint.h>
 #include "common/common.h"
 #include "world.h"
 
 #define WLD_VERSION 1
 #define WLD_MAGIC "WLD1"
 #define AREA_MAGIC "AREA"
+#define WLD_CHUNK_SIZE 256
 
 /*
 * Functn: ReadExactBytes
@@ -20,6 +24,46 @@
 static bool ReadExactBytes(FILE *file, void *out, size_t num)
 {
 	return(fread(out, 1, num, file) == num);
+}
+
+static void GetChunkPos(const vec3_t *position, int *xchunk, int *ychunk)
+{
+	*xchunk = (int)floorf(position->x / WLD_CHUNK_SIZE);
+	*ychunk = (int)floorf(position->y / WLD_CHUNK_SIZE);
+}
+
+static bool ReadChunkBytes(FILE *file, void *out, size_t size, size_t *remaining)
+{
+	if (size > *remaining)
+		return false;
+
+	if (fread(out, 1, size, file) != size)
+		return false;
+
+	*remaining -= size;
+	return true;
+}
+
+static void FreeChunk(worldchunk_t *chunk)
+{
+	if (!chunk)
+		return;
+
+	if (chunk->sectors)
+	{
+		for (unsigned int i=0; i<chunk->header.sectorcount; i++)
+		{
+			if (chunk->sectors[i].points)
+				MemCache_Free(chunk->sectors[i].points);
+		}
+
+		MemCache_Free(chunk->sectors);
+	}
+
+	if (chunk->entities)
+		MemCache_Free(chunk->entities);
+
+	MemCache_Free(chunk);
 }
 
 /*
@@ -128,6 +172,21 @@ world_t *World_Load(const char *filename)
 			Log_Writef(LOG_ERROR, "Failed to read chunk data for area %d (%s) in world %s", i, area->areaname, filename);
 			goto error;
 		}
+
+		area->loadedchunks = NULL;
+
+		if (area->chunkcount)
+		{
+			area->loadedchunks = MemCache_Alloc(sizeof(*area->loadedchunks) * area->chunkcount);
+
+			if (!area->loadedchunks)
+			{
+				Log_Write(LOG_ERROR, "Failed to allocate loaded chunk array");
+				goto error;
+			}
+
+			memset(area->loadedchunks, 0, sizeof(*area->loadedchunks) * area->chunkcount);
+		}
 	}
 
 	world->filehandle = file;
@@ -145,6 +204,9 @@ error:
 
 			if (area->chunks)
 				MemCache_Free(area->chunks);
+
+			if (area->loadedchunks)
+				MemCache_Free(area->loadedchunks);
 		}
 
 		MemCache_Free(world->areas);
@@ -177,6 +239,12 @@ void World_Unload(world_t *world)
 	{
 		areaheader_t *area = &world->areas[i];
 
+		for (unsigned int j = 0; j < area->chunkcount; j++)
+			World_UnloadChunk(world, i, j);
+
+		if (area->loadedchunks)
+			MemCache_Free(area->loadedchunks);
+
 		if (area->areaname)
 			MemCache_Free(area->areaname);
 
@@ -188,7 +256,170 @@ void World_Unload(world_t *world)
 		MemCache_Free(world->areas);
 
 	if (world->filehandle)
-		fclose(world->filehandle);
+		fclose((FILE *)world->filehandle);
 
 	MemCache_Free(world);
+}
+
+worldchunk_t *World_LoadChunk(world_t *world, unsigned int area, unsigned int chunk)
+{
+	if (!world || !world->filehandle ||
+		area >= world->header.areacount)
+		return(NULL);
+
+	areaheader_t *areadata = &world->areas[area];
+
+	if (chunk >= areadata->chunkcount)
+		return(NULL);
+
+	if (areadata->loadedchunks[chunk])
+		return(areadata->loadedchunks[chunk]);
+
+	chunkref_t *ref = &areadata->chunks[chunk];
+
+	if (ref->offset > LONG_MAX)
+		return(NULL);
+
+	FILE *file = (FILE *)world->filehandle;
+
+	if (fseek(file, (long)ref->offset, SEEK_SET) != 0)
+		return(NULL);
+
+	worldchunk_t *data = MemCache_Alloc(sizeof(*data));
+
+	if (!data)
+		return(NULL);
+
+	memset(data, 0, sizeof(*data));
+
+	size_t remaining = ref->size;
+
+	if (!ReadChunkBytes(file, &data->header, sizeof(data->header), &remaining))
+		goto error;
+
+	if (data->header.sectorcount)
+	{
+		if (data->header.sectorcount > SIZE_MAX / sizeof(*data->sectors))
+			goto error;
+
+		data->sectors = MemCache_Alloc(sizeof(*data->sectors) * data->header.sectorcount);
+
+		if (!data->sectors)
+			goto error;
+
+		memset(data->sectors, 0, sizeof(*data->sectors) * data->header.sectorcount);
+	}
+
+	for (unsigned int i=0; i<data->header.sectorcount; i++)
+	{
+		worldsector_t *sector = &data->sectors[i];
+
+		if (!ReadChunkBytes(file, &sector->pointscount, sizeof(sector->pointscount), &remaining))
+			goto error;
+
+		if (sector->pointscount)
+		{
+			if (sector->pointscount > SIZE_MAX / sizeof(*sector->points))
+				goto error;
+
+			size_t pointbytes = sizeof(*sector->points) * sector->pointscount;
+			sector->points = MemCache_Alloc(pointbytes);
+
+			if (!sector->points)
+				goto error;
+
+			if (!ReadChunkBytes(file, sector->points, pointbytes, &remaining))
+				goto error;
+		}
+
+		if (!ReadChunkBytes(file, &sector->textureid, sizeof(sector->textureid), &remaining))
+			goto error;
+
+		if (!ReadChunkBytes(file, &sector->flags, sizeof(sector->flags), &remaining))
+			goto error;
+	}
+
+	if (data->header.entitycount)
+	{
+		if (data->header.entitycount > SIZE_MAX / sizeof(*data->entities))
+			goto error;
+
+		size_t entitybytes = sizeof(*data->entities) * data->header.entitycount;
+		data->entities = MemCache_Alloc(entitybytes);
+
+		if (!data->entities)
+			goto error;
+
+		if (!ReadChunkBytes(file, data->entities, entitybytes, &remaining))
+			goto error;
+	}
+
+	areadata->loadedchunks[chunk] = data;
+
+	return(data);
+
+error:
+	FreeChunk(data);
+	return(NULL);
+}
+
+void World_UnloadChunk(world_t *world, unsigned int area, unsigned int chunk)
+{
+	if (!world || area >= world->header.areacount)
+		return;
+
+	areaheader_t *areadata = &world->areas[area];
+
+	if (chunk >= areadata->chunkcount)
+		return;
+
+	worldchunk_t *data = areadata->loadedchunks[chunk];
+
+	if (!data)
+		return;
+
+	FreeChunk(data);
+
+	areadata->loadedchunks[chunk] = NULL;
+}
+
+void World_Update(world_t * world, const vec3_t *position, unsigned int renderdistance)
+{
+	if (!world || !position)
+		return;
+
+	int64_t xplayer = (int64_t)floorf(position->x / WLD_CHUNK_SIZE);
+	int64_t yplayer = (int64_t)floorf(position->z / WLD_CHUNK_SIZE);
+
+	for (unsigned int a=0; a<world->header.areacount; a++)
+	{
+		areaheader_t *area = &world->areas[a];
+
+		for (unsigned int c=0; c<area->chunkcount; c++)
+		{
+			chunkref_t *ref = &area->chunks[c];
+
+			int64_t dx = (int64_t)ref->xpos - xplayer;
+			int64_t dy = (int64_t)ref->ypos - yplayer;
+
+			if (dx < 0) dx = -dx;
+			if (dy < 0) dy = -dy;
+
+			bool inrange =
+				dx <= renderdistance &&
+				dy <= renderdistance;
+
+			if (inrange)
+			{
+				if (!area->loadedchunks[c])
+					World_LoadChunk(world, a, c);
+			}
+
+			else
+			{
+				if (area->loadedchunks[c])
+					World_UnloadChunk(world, a, c);
+			}
+		}
+	}
 }

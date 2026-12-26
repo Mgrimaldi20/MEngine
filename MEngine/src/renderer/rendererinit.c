@@ -20,8 +20,10 @@ static cvar_t *rmultisamples;
 static cvar_t *rrefresh;
 static cvar_t *rvsync;
 static cvar_t *rfov;
+static cvar_t *rrdist;
 
 static world_t *world;
+static camera_t camera;
 
 static bool initialized;
 
@@ -300,6 +302,7 @@ bool Render_Init(void)
 	rrefresh = Cvar_RegisterInt("r_refresh", R_DEF_REFRESH_RATE, CVAR_ARCHIVE | CVAR_RENDERER, "Refresh rate of the monitor");
 	rvsync = Cvar_RegisterInt("r_vsync", R_DEF_VSYNC, CVAR_ARCHIVE | CVAR_RENDERER, "Vertical sync");
 	rfov = Cvar_RegisterFloat("r_fov", R_DEF_FOV, CVAR_ARCHIVE | CVAR_RENDERER, "Field of view");
+	rrdist = Cvar_RegisterFloat("r_rdist", R_DEF_RDIST, CVAR_ARCHIVE | CVAR_RENDERER, "Render distance in the number of chunks");
 
 	if (!GetVideoModeInfo(&glstate.width, &glstate.height, -1))
 		return(false);
@@ -354,6 +357,21 @@ bool Render_Init(void)
 
 	glstate.fov = (double)fov;
 
+	int rdist = 0;
+	if (!Cvar_GetInt(rrdist, &rdist))
+	{
+		Log_Writef(LOG_WARN, "Failed to get r_rdist cvar, using the default value: %f", R_DEF_RDIST);
+		rdist = R_DEF_RDIST;
+	}
+
+	if (rdist <= 0)
+	{
+		Log_Writef(LOG_WARN, "r_rdist cannot be 0 or below, using the default value: %f", R_DEF_RDIST);
+		rdist = R_DEF_RDIST;
+	}
+
+	glstate.rdist = rdist;
+
 	GLWnd_SetVSync(vsync);
 	Log_Writef(LOG_INFO, "Using VSync, value set: %ld", vsync);
 
@@ -367,13 +385,19 @@ bool Render_Init(void)
 	{
 		world = World_Load(gameservices.gamewldname);
 		if (!world)
+		{
+			Log_Writef(LOG_ERROR, "Failed to create world from supplied file: %s", gameservices.gamewldname);
 			return(false);
+		}
 
 		Renderer_SetWorld(world);
 	}
 
 	else
 		Log_Write(LOG_WARN, "No world file specified by the game, skipping world load");
+
+	Camera_Init(&camera);
+	Renderer_SetCamera(&camera);
 
 	initialized = true;
 	glstate.initialized = initialized;

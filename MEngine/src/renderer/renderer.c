@@ -5,10 +5,42 @@
 #include "renderer.h"
 
 static world_t *world;
+static camera_t *camera;
 
-void Renderer_SetWorld(world_t *wld)
+static void RenderWorld(void)
+{
+	if (!world)
+		return;
+
+	for (unsigned int a=0; a<world->header.areacount; a++)
+	{
+		areaheader_t *area = &world->areas[a];
+
+		for (unsigned int c=0; c<area->chunkcount; c++)
+		{
+			worldchunk_t *chunk = area->loadedchunks[c];
+
+			if (!chunk)
+				continue;
+
+			for (unsigned int s=0; s<chunk->header.sectorcount; s++)
+			{
+				worldsector_t *sector = &chunk->sectors[s];
+
+				// TODO: Actually do the drawing of the world after triangulation, submit to GL
+			}
+		}
+	}
+}
+
+void Renderer_SetWorld(const world_t *wld)
 {
 	world = wld;
+}
+
+void Renderer_SetCamera(const camera_t *cam)
+{
+	camera = cam;
 }
 
 /*
@@ -26,15 +58,26 @@ void Render_StartFrame(void)
 */
 void Render_Frame(void)
 {
+	if (world)
+		World_Update(world, &camera->pos, glstate.rdist);
+
 	// set up for 3D rendering
 	glMatrixMode(GL_PROJECTION);
 	glLoadIdentity();
-	gluPerspective(60.0, (GLdouble)glstate.width / (GLdouble)glstate.height, 0.1, 100.0);
+
+	gluPerspective(
+		camera->fov,
+		(GLdouble)glstate.width / (GLdouble)glstate.height,
+		camera->nearplane,
+		camera->farplane
+	);
+	
 	glMatrixMode(GL_MODELVIEW);
-
 	glPushMatrix();
+	glLoadIdentity();
 
-	// TODO: add 3D rendering code here
+	Camera_Apply(camera);
+	RenderWorld();
 
 	glPopMatrix();
 
@@ -42,21 +85,12 @@ void Render_Frame(void)
 	glMatrixMode(GL_PROJECTION);
 	glLoadIdentity();	// reset the current modelview matrix
 	gluOrtho2D(0.0, 1.0, 0.0, 1.0);
-	glMatrixMode(GL_MODELVIEW);
 
+	glMatrixMode(GL_MODELVIEW);
 	glPushMatrix();
+	glLoadIdentity();
 
 	// TODO: add 2D rendering code here
-	// testing code
-	glBegin(GL_TRIANGLES);
-	glColor3f(1.0f, 0.0f, 0.0f);
-	glVertex2f(0.5f, 1.0f);
-	glColor3f(0.0f, 1.0f, 0.0f);
-	glVertex2f(0.0f, 0.0f);
-	glColor3f(0.0f, 0.0f, 1.0f);
-	glVertex2f(1.0f, 0.0f);
-	glEnd();
-	// end testing code
 
 	glPopMatrix();
 }
