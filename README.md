@@ -1,7 +1,13 @@
 # UPDATE
 Archiving this repository... I had deleted and recovered this repo, decided to start again on this project as I had made a few decisions in this codebase that I wasnt particularly happy with.
-This code is so old and made up of the amalgamation of many started and previously deleted game engines and repos that I have started, not made much progress on, and then deleted, and is at least the first time I was able to get a working engine in a state that I was happy with.
+This code is so old and made up of the amalgamation of many started and previously deleted game engines and repos that I have started, not made much progress on, and then deleted. This is at least the first time I was able to get a working engine in a state that I was happy with.
 I have decided to not delete this repo this time, but to leave it up as a reference implementation for future projects, and for others who stumble upon this as something they may be able to learn, or take what they need from.
+
+In retrospect, a lot of silly descisions were made here... For example, baking in a world file format into the engine itself, when this is really a game implementation.
+An engine should realistically just take in a list of verticies and draw them with no knowledge of anything else about file formats, or layouts, entities, etc...
+As well as not having a good enough split of the engine for client/server support to lead to multiplayer over the net.
+
+This code also is not particularly modular, and contains a lot of singletons, when dependencies should be injected cleanly otherwise.
 
 If you find something of use within this code for your own projects, please do feel free to take and use it as you wish... Happy coding! 
 
