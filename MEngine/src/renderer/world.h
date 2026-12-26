@@ -94,6 +94,11 @@ typedef struct
 	worldpoint_t *points;
 	unsigned int textureid;
 	unsigned int flags;
+
+	// not serialized
+	uint32_t *indices;
+	size_t trianglecount;
+	float normal[3];
 } worldsector_t;
 
 typedef struct

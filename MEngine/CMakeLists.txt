@@ -85,6 +85,8 @@ target_sources(MEngine PRIVATE
 	"src/renderer/world.c"
 	"src/renderer/camera.h"
 	"src/renderer/camera.c"
+	"src/math/geometry.h"
+	"src/math/geometry.c"
 )
 
 include_directories(src)														# This is useful so I can just #include framework without worrying about relative pathing

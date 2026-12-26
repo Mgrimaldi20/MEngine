@@ -4,6 +4,7 @@
 #include <limits.h>
 #include <stdint.h>
 #include "common/common.h"
+#include "math/geometry.h"
 #include "world.h"
 
 #define WLD_VERSION 1
@@ -24,12 +25,6 @@
 static bool ReadExactBytes(FILE *file, void *out, size_t num)
 {
 	return(fread(out, 1, num, file) == num);
-}
-
-static void GetChunkPos(const vec3_t *position, int *xchunk, int *ychunk)
-{
-	*xchunk = (int)floorf(position->x / WLD_CHUNK_SIZE);
-	*ychunk = (int)floorf(position->y / WLD_CHUNK_SIZE);
 }
 
 static bool ReadChunkBytes(FILE *file, void *out, size_t size, size_t *remaining)
@@ -55,6 +50,9 @@ static void FreeChunk(worldchunk_t *chunk)
 		{
 			if (chunk->sectors[i].points)
 				MemCache_Free(chunk->sectors[i].points);
+
+			if (chunk->sectors[i].indices)
+				MemCache_Free(chunk->sectors[i].indices);
 		}
 
 		MemCache_Free(chunk->sectors);
@@ -195,7 +193,7 @@ world_t *World_Load(const char *filename)
 error:
 	if (world && world->areas)
 	{
-		for (unsigned int j=0; j<i; j++)
+		for (unsigned int j=0; j<world->header.areacount; j++)
 		{
 			areaheader_t *area = &world->areas[j];
 
@@ -337,6 +335,29 @@ worldchunk_t *World_LoadChunk(world_t *world, unsigned int area, unsigned int ch
 
 		if (!ReadChunkBytes(file, &sector->flags, sizeof(sector->flags), &remaining))
 			goto error;
+
+		if (sector->pointscount < 3)
+			goto error;
+
+		size_t indexcapacity = (size_t)(sector->pointscount - 2) * 3;
+
+		sector->indices = MemCache_Alloc(indexcapacity * sizeof(*sector->indices));
+
+		if (!sector->indices)
+			goto error;
+
+		if (!Geometry_TriangulatePolygon(
+			sector->points,
+			sector->pointscount,
+			sector->indices,
+			indexcapacity,
+			&sector->trianglecount,
+			sector->normal)
+		)
+		{
+			Log_Writef(LOG_ERROR, "Failed to triangulate sector %u in chunk %u", i, chunk);
+			goto error;
+		}
 	}
 
 	if (data->header.entitycount)

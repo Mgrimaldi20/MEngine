@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdint.h>
 #include <time.h>
 #include "common/common.h"
 #include "emgl.h"
@@ -12,22 +13,37 @@ static void RenderWorld(void)
 	if (!world)
 		return;
 
-	for (unsigned int a=0; a<world->header.areacount; a++)
+	for (unsigned int a = 0;
+		a < world->header.areacount; a++)
 	{
 		areaheader_t *area = &world->areas[a];
 
-		for (unsigned int c=0; c<area->chunkcount; c++)
+		for (unsigned int c = 0;
+			c < area->chunkcount; c++)
 		{
 			worldchunk_t *chunk = area->loadedchunks[c];
 
 			if (!chunk)
 				continue;
 
-			for (unsigned int s=0; s<chunk->header.sectorcount; s++)
+			for (unsigned int s = 0;
+				s < chunk->header.sectorcount; s++)
 			{
 				worldsector_t *sector = &chunk->sectors[s];
 
-				// TODO: Actually do the drawing of the world after triangulation, submit to GL
+				glNormal3fv(sector->normal);
+
+				glBegin(GL_TRIANGLES);
+
+				for (size_t i=0; i<sector->trianglecount*3; i++)
+				{
+					uint32_t index = sector->indices[i];
+					worldpoint_t *point = &sector->points[index];
+
+					glVertex3f((GLfloat)point->x, (GLfloat)point->y, (GLfloat)point->z);
+				}
+
+				glEnd();
 			}
 		}
 	}
